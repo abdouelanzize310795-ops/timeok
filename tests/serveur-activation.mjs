@@ -1,0 +1,17 @@
+process.env.DONNEES??=(await import('node:fs')).mkdtempSync('/tmp/timeok-');process.env.PORT='8099';
+import {spawn,spawnSync} from 'node:child_process';import crypto from 'node:crypto';import fs from 'node:fs';
+const S=new URL('../serveur-licences/serveur.mjs',import.meta.url).pathname,B='http://127.0.0.1:8099';const ok=(n,c,x)=>console.log(c?'OK ':'KO ',n,c?'':x??'');
+spawnSync('node',[S,'motdepasse'],{input:'essai-serveur-01\n',env:process.env});
+const p=spawn('node',[S],{env:process.env,stdio:['ignore','pipe','inherit']});await new Promise(r=>p.stdout.once('data',r));
+let ck='';const q=async(m,u,d,h={})=>{const r=await fetch(B+u,{method:m,headers:{'Content-Type':'application/json',cookie:ck,...h},body:d?JSON.stringify(d):undefined});const c=r.headers.get('set-cookie');if(c)ck=c.split(';')[0];return [r.status,await r.json()]};
+let r=await q('GET','/api/admin/licences');ok('admin ferme',r[0]===401,r);r=await q('POST','/api/admin/connexion',{mdp:'faux'});ok('mauvais mdp',r[0]===403,r);r=await q('POST','/api/admin/connexion',{mdp:'essai-serveur-01'});ok('connexion',r[0]===200,r);
+r=await q('POST','/api/admin/licences',{client:'A',formule:'pro',mois:12,montant:150000});ok('creer',r[0]===200,r);const id=r[1].id;ok('formule invalide',(await q('POST','/api/admin/licences',{client:'A',formule:'__proto__',mois:12,montant:1}))[0]===400);
+ok('csrf format',(await q('POST','/api/admin/licences/'+id+'/suspendre',{}, {'Content-Type':'text/plain'}))[0]===415);
+const L=async()=>(await q('GET','/api/admin/licences'))[1].find(l=>l.id===id),l=await L(),a='a'.repeat(32),b='b'.repeat(32);
+const par=await Promise.all([a,b,a,b].map(x=>q('POST','/api/activer',{cle:l.cle,appareil:x})));ok('une seule tablette gagne',new Set(par.filter(x=>x[0]===200).map(x=>JSON.parse(x[1].donnees).appareil)).size===1&&par.some(x=>x[0]===409),par);
+const t=par.find(x=>x[0]===200)[1],d=JSON.parse(t.donnees),pub=fs.readFileSync(''+process.env.DONNEES+'/cle-publique.pem');ok('signature',crypto.verify('sha256',Buffer.from(t.donnees),pub,Buffer.from(t.signature,'base64')));ok('falsifiee refusee',!crypto.verify('sha256',Buffer.from(t.donnees.replace('pro','entreprise')),pub,Buffer.from(t.signature,'base64')));ok('max',d.max===50&&d.fin>Date.now()+360*864e5);
+const w=d.appareil,o=w===a?b:a;await q('POST','/api/admin/licences/'+id+'/prolonger');r=await q('POST','/api/activer',{cle:l.cle.toLowerCase().replace(/-/g,' '),appareil:w});ok('renouvele',JSON.parse(r[1].donnees).fin>d.fin+360*864e5,r);
+await q('POST','/api/admin/licences/'+id+'/liberer');r=await q('POST','/api/activer',{cle:l.cle,appareil:o});ok('transfert garde la date',r[0]===200&&JSON.parse(r[1].donnees).debut===d.debut,r);ok('ancienne refusee',(await q('POST','/api/activer',{cle:l.cle,appareil:w}))[0]===409);
+await q('POST','/api/admin/licences/'+id+'/suspendre');ok('suspendue',(await q('POST','/api/activer',{cle:l.cle,appareil:o}))[0]===403);ok('cle inconnue',(await q('POST','/api/activer',{cle:'TOK-AAAA-AAAA-AAAA-AAAA',appareil:o}))[0]===404);
+ok('traversee',(await fetch(B+'/../donnees/cle-privee.pem')).status===404);let n;for(let i=0;i<25;i++)n=(await q('POST','/api/activer',{cle:'x',appareil:o}))[0];ok('limite essais',n===429,n);
+if(process.argv[2]==='rester'){console.log('pret');await new Promise(()=>{})}p.kill();process.exit(0);

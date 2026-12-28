@@ -1,0 +1,15 @@
+# Secrets et données : ne jamais les ajouter
+*.keystore
+*.jks
+*.pem
+.env
+donnees/
+whatsapp.json
+*.db
+*.db-wal
+*.db-shm
+# Fichiers produits
+out/
+*.apk
+*.zip
+__pycache__/
