@@ -11,6 +11,7 @@ Utilisation : sudo ./timeok.sh COMMANDE
   installer DOMAINE   installer le serveur (exemple : licences.votre-domaine.com)
   mettre-a-jour       reconstruire après avoir remplacé les fichiers ; les licences sont conservées
   motdepasse          changer le mot de passe du back-office
+  email               régler l'alerte par e-mail et envoyer un test
   whatsapp            régler l'alerte WhatsApp et envoyer un test
   cle-publique        afficher la clé à mettre dans l'application Android
   sauvegarder         faire une sauvegarde maintenant
@@ -55,6 +56,12 @@ case "$C" in
     exit $V ;;
   mettre-a-jour) prealable; installe; dire "Sauvegarde"; dc run --rm -T --no-deps sauvegarde node sauvegarde.mjs une; dc pull -q caddy || true; dc build --pull timeok; lancer; dc up -d --force-recreate caddy sauvegarde; verifier ;;
   motdepasse) prealable; installe; motdepasse ;;
+  email)
+    prealable; installe
+    read -rp "Adresse e-mail qui envoie l'alerte (Gmail conseillé) : " A; read -rsp "Mot de passe d'application (il ne s'affiche pas) : " B; echo
+    read -rp "Adresse qui reçoit l'alerte [$A] : " N; H=smtp.gmail.com; P=465
+    case "$A" in *@gmail.com) ;; *) read -rp "Serveur SMTP [$H] : " M; H="${M:-$H}"; read -rp "Port [$P] : " M; P="${M:-$P}" ;; esac
+    printf '%s\n' "$A" "$B" "${N:-$A}" "$H" "$P" | dc exec -T timeok node serveur.mjs email ;;
   whatsapp)
     prealable; installe
     read -rp "Identifiant du numéro d'envoi (Phone number ID) : " A; read -rsp "Jeton permanent (il ne s'affiche pas) : " B; echo

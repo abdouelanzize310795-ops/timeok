@@ -36,6 +36,7 @@ Voir [serveur-licences/LISEZ-MOI.md](serveur-licences/LISEZ-MOI.md).
 node tests/serveur-activation.mjs
 node tests/serveur-demandes.mjs
 node tests/serveur-whatsapp.mjs
+node tests/serveur-email.mjs
 pip install playwright && python3 tests/application.py
 ```
 

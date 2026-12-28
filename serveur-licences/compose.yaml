@@ -13,6 +13,7 @@ services:
     build: .
     image: timeok-licences
     init: true
+    environment: ["DOMAINE=${DOMAINE:-}"]
     cap_drop: [ALL]
     tmpfs: [/tmp]
     volumes: ["donnees:/donnees"]

@@ -5,6 +5,7 @@
 .env
 donnees/
 whatsapp.json
+courriel.json
 *.db
 *.db-wal
 *.db-shm

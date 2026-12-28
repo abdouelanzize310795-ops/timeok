@@ -2,6 +2,7 @@
 //   node serveur.mjs motdepasse     -> choisir ou changer le mot de passe du back-office
 //   node serveur.mjs sauvegarde F   -> copier la base dans le fichier F
 //   node serveur.mjs whatsapp       -> régler l'alerte WhatsApp (lancé par ./timeok.sh whatsapp)
+//   node serveur.mjs email          -> régler l'alerte par e-mail (lancé par ./timeok.sh email)
 //   node serveur.mjs                -> démarrer (PORT=8080, DONNEES=./donnees)
 import http from 'node:http';
 import fs from 'node:fs';
@@ -9,6 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
+import {envoyerCourriel} from './courriel.mjs';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url)), DOS = process.env.DONNEES || path.join(ICI, 'donnees'), PORT = Number(process.env.PORT || 8080);
 const FORMULES = {essentiel: 15, pro: 50, entreprise: 0};
@@ -60,11 +62,29 @@ async function envoyerWa(valeurs) {
     waEtat = {ok: true, t: Date.now(), m: ''};
   } catch (x) { const m = x.name === 'TimeoutError' || x.cause ? 'WhatsApp est injoignable depuis le serveur.' : x.message; waEtat = {ok: false, t: Date.now(), m}; throw new Error(m); }
 }
+/* Alerte par e-mail, envoyée depuis une boîte du vendeur. Même règle : ni téléphone ni nom du contact. */
+const EM = path.join(DOS, 'courriel.json'), SITE = process.env.DOMAINE ? 'https://' + process.env.DOMAINE : '';
+const lireEm = () => { try { return JSON.parse(fs.readFileSync(EM, 'utf8')); } catch { return null; } };
+let emEtat = null;
+async function envoyerEm([entreprise, employes, formule]) {
+  const c = lireEm(); if (!c) throw new Error('Alerte non configurée.');
+  try {
+    await envoyerCourriel(c, 'TimeOK : demande de clé de ' + entreprise, `Nouvelle demande de clé TimeOK\n\nEntreprise : ${entreprise}\nEmployés : ${employes}\nFormule : ${formule}\n\nOuvrez votre back-office pour voir le contact et répondre.${SITE ? '\n' + SITE : ''}\n`);
+    emEtat = {ok: true, t: Date.now(), m: ''};
+  } catch (x) { emEtat = {ok: false, t: Date.now(), m: x.message}; throw x; }
+}
+const masquer = a => a.replace(/^(.).*(@.*)$/, '$1…$2');
+const CANAUX = {
+  email: {nom: 'e-mail', lire: lireEm, envoyer: envoyerEm, etat: () => emEtat, vers: c => masquer(c.vers)},
+  whatsapp: {nom: 'WhatsApp', lire: lireWa, envoyer: envoyerWa, etat: () => waEtat, vers: c => '…' + c.vers.slice(-4)}
+};
 const recentes = [];
 function alerter(d) { // n'attend pas la réponse : la demande du client est déjà enregistrée
-  if (!lireWa()) return; const n = Date.now(); while (recentes.length && n - recentes[0] > 3600000) recentes.shift(); if (recentes.length >= 30) return; recentes.push(n);
-  const essai = i => envoyerWa([d.entreprise, d.employes, d.formule]).catch(x => { console.error('Alerte WhatsApp :', x.message); if (i < 3) setTimeout(essai, [60000, 600000, 3600000][i], i + 1).unref(); });
-  essai(0);
+  const actifs = Object.values(CANAUX).filter(k => k.lire()); if (!actifs.length) return; const n = Date.now(); while (recentes.length && n - recentes[0] > 3600000) recentes.shift(); if (recentes.length >= 30) return; recentes.push(n);
+  for (const k of actifs) { // chaque canal a ses propres essais : une panne de l'un ne bloque pas l'autre
+    const essai = i => k.envoyer([d.entreprise, d.employes, d.formule]).catch(x => { console.error('Alerte ' + k.nom + ' :', x.message); if (i < 3) setTimeout(essai, [60000, 600000, 3600000][i], i + 1).unref(); });
+    essai(0);
+  }
 }
 if (process.argv[2] === 'whatsapp') { // reçoit 5 lignes : identifiant, jeton, destinataire, modèle, langue
   const [id, jeton, vers, modele, langue] = fs.readFileSync(0, 'utf8').split('\n').map(s => s.trim()), num = (vers || '').replace(/\D/g, '');
@@ -72,6 +92,14 @@ if (process.argv[2] === 'whatsapp') { // reçoit 5 lignes : identifiant, jeton, 
   if (faux) { console.error(faux); process.exit(1); }
   fs.writeFileSync(WA, JSON.stringify({id, jeton, vers: num, modele, langue}), {mode: 0o600}); fs.chmodSync(WA, 0o600);
   try { await envoyerWa(['Test TimeOK', 1, 'Essentiel']); console.log('Message de test envoyé. Vérifiez votre WhatsApp.'); process.exit(0); } catch (x) { console.error(x.message + '\nLe réglage est enregistré : corrigez, puis relancez la commande.'); process.exit(1); }
+}
+if (process.argv[2] === 'email') { // reçoit 5 lignes : adresse d'envoi, mot de passe d'application, destinataire, serveur, port
+  const [compte, brut, vers, hote, p] = fs.readFileSync(0, 'utf8').split('\n').map(s => s.trim()), port = Number(p), mail = a => /^[^\s<>@"]+@[^\s<>@"]+\.[^\s<>@".]+$/.test(a || '');
+  const mdp = /(^|\.)gmail\.com$/.test(hote || '') ? (brut || '').replace(/\s/g, '') : brut; // Google affiche ce mot de passe avec des espaces
+  const faux = !mail(compte) ? 'Adresse d’envoi non valide.' : !mdp ? 'Mot de passe d’application manquant.' : !mail(vers) ? 'Adresse de réception non valide.' : !/^[a-z0-9.-]+$/i.test(hote || '') ? 'Serveur SMTP non valide.' : !Number.isInteger(port) || port < 1 || port > 65535 ? 'Port non valide.' : '';
+  if (faux) { console.error(faux); process.exit(1); }
+  fs.writeFileSync(EM, JSON.stringify({hote, port, compte, mdp, vers}), {mode: 0o600}); fs.chmodSync(EM, 0o600);
+  try { await envoyerEm(['Test TimeOK', 1, 'Essentiel']); console.log('E-mail de test envoyé à ' + vers + '. Regardez aussi dans les indésirables.'); process.exit(0); } catch (x) { console.error(x.message + '\nLe réglage est enregistré : corrigez, puis relancez la commande.'); process.exit(1); }
 }
 if (process.argv[2] === 'mdp-present') process.exit(conf('mdp') ? 0 : 1);
 
@@ -173,8 +201,8 @@ async function api(q, r, u) {
   if (m === 'POST /api/admin/deconnexion') { sessions.delete(jeton(q)); return {ok: true}; }
   if (m === 'GET /api/admin/licences') return liste();
   if (m === 'POST /api/admin/licences') return creer(await corps(q));
-  if (m === 'GET /api/admin/alerte') { const c = lireWa(); return {active: !!c, vers: c ? '…' + c.vers.slice(-4) : '', dernier: waEtat}; }
-  if (m === 'POST /api/admin/alerte/test') { limiter('w', 5, 600000); try { await envoyerWa(['Test TimeOK', 1, 'Essentiel']); } catch (x) { throw new Refus(502, x.message); } return {ok: true}; }
+  if (m === 'GET /api/admin/alerte') return Object.fromEntries(Object.entries(CANAUX).map(([n, k]) => { const c = k.lire(); return [n, {active: !!c, vers: c ? k.vers(c) : '', dernier: k.etat()}]; }));
+  if (m === 'POST /api/admin/alerte/test') { const {canal} = await corps(q); if (!Object.hasOwn(CANAUX, canal)) throw new Refus(400, 'Alerte inconnue.'); limiter('w' + canal, 5, 600000); try { await CANAUX[canal].envoyer(['Test TimeOK', 1, 'Essentiel']); } catch (x) { throw new Refus(502, x.message); } return {ok: true}; }
   if (m === 'GET /api/admin/demandes') return demandes();
   const r2 = /^\/api\/admin\/demandes\/([a-f0-9-]{36})\/refuser$/.exec(u);
   if (q.method === 'POST' && r2) { db.prepare("UPDATE demandes SET etat='refusee' WHERE id=? AND etat='attente'").run(r2[1]); return {ok: true}; }

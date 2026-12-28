@@ -42,6 +42,7 @@ Depuis `/opt/serveur-licences` :
 | Besoin | Commande |
 | --- | --- |
 | Changer le mot de passe | `sudo ./timeok.sh motdepasse` |
+| Régler l'alerte par e-mail | `sudo ./timeok.sh email` |
 | Régler l'alerte WhatsApp | `sudo ./timeok.sh whatsapp` |
 | Afficher la clé publique | `sudo ./timeok.sh cle-publique` |
 | Voir si tout tourne | `sudo ./timeok.sh etat` |
@@ -51,6 +52,22 @@ Depuis `/opt/serveur-licences` :
 | Mettre à jour | remplacer les fichiers, puis `sudo ./timeok.sh mettre-a-jour` |
 
 Les services redémarrent tout seuls après une panne ou un redémarrage du VPS.
+
+## Alerte par e-mail à chaque demande de clé
+
+Le plus simple est d'envoyer l'alerte depuis une adresse Gmail. C'est gratuit.
+
+1. Activez la validation en deux étapes de ce compte Google.
+2. Sur https://myaccount.google.com/apppasswords, créez un **mot de passe d'application** nommé `TimeOK`. Google l'affiche une seule fois. Le mot de passe normal de Gmail ne marche pas.
+3. Sur le VPS :
+
+```
+cd /opt/serveur-licences && sudo ./timeok.sh email
+```
+
+Un e-mail de test part aussitôt. Regardez aussi dans les indésirables. Avec une autre boîte que Gmail, le script demande aussi le serveur SMTP et le port (465 ou 587).
+
+Le message donne l'entreprise, le nombre d'employés, la formule et le lien du back-office. Le nom et le téléphone du contact restent dans le back-office. Le mot de passe reste dans le volume Docker, fichier `courriel.json` ; il n'est pas dans les sauvegardes. L'e-mail et WhatsApp peuvent être actifs ensemble.
 
 ## Alerte WhatsApp à chaque demande de clé
 
