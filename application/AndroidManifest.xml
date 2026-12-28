@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Aucune permission INTERNET : l'application ne peut rien envoyer hors de la tablette. -->
+<!-- Internet sert seulement à la licence : la page elle-même ne peut pas aller sur Internet (setBlockNetworkLoads). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="km.pointage.rh"
-    android:versionCode="1"
-    android:versionName="0.1">
+    android:versionCode="2"
+    android:versionName="0.2">
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="33" />
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="TimeOK"
         android:icon="@drawable/icon"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"

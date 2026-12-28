@@ -25,12 +25,12 @@ const semer = async () => {
       reste.push({id: 'p' + i + d, emp: e.id, jour: d, entree: en, sortie: d === oub || so > now ? null : so, h: {debut: h.debut, fin: h.fin, jours: h.jours.slice()}, taux: e.taux, corr: []});
     }
   });
-  if (N) reste.forEach(p => save('pt', p)); else { reste.forEach(p => { S.pt[p.id] = p; mem['pt/' + p.id] = JSON.stringify(p); }); Store.flush(); }
+  if (N) { reste.forEach(p => { S.pt[p.id] = p; }); N.putAll(JSON.stringify(reste.map(p => ['pt', p.id, JSON.stringify(p)]))); } else { reste.forEach(p => { S.pt[p.id] = p; mem['pt/' + p.id] = JSON.stringify(p); }); Store.flush(); }
   load(); accueil();
 };
 const NEUF = KEY + '-neuf', garde = v => { try { if (v) localStorage.setItem(NEUF, '1'); else localStorage.removeItem(NEUF); } catch (e) {} };
 let vierge = false; try { vierge = !!localStorage.getItem(NEUF); } catch (e) {}
-const vider = garderLic => { const l = mem['licence/x']; mem = {}; if (garderLic && l) mem['licence/x'] = l; Store.flush(); load(); save('hor', {id: 'std', nom: 'Journée', debut: '08:00', fin: '17:00', jours: [1, 2, 3, 4, 5]}); view = 'login'; closeModal(); };
+const vider = garderLic => { const l = mem['licence/x']; if (N) Store.all().forEach(r => { if (!(garderLic && r[0] === 'licence')) N.del(r[0], r[1]); }); mem = {}; if (garderLic && l) mem['licence/x'] = l; Store.flush(); load(); save('hor', {id: 'std', nom: 'Journée', debut: '08:00', fin: '17:00', jours: [1, 2, 3, 4, 5]}); view = 'login'; closeModal(); };
 const sur = (t, a) => modal('<h2>' + t + '</h2><p>Tout ce que vous avez saisi dans ce prototype sera effacé, y compris le logo.</p><div class="row"><button class="btn danger" data-a="' + a + '">Effacer et continuer</button><button class="btn" data-a="close">Annuler</button></div>');
 ACT.demoNeuf = () => sur('Démarrer comme un nouveau client ?', 'demoNeufOk'); ACT.demoEx = () => sur('Remettre les exemples ?', 'demoExOk');
 ACT.demoNeufOk = () => { garde(true); vider(); LicDemo.autreAppareil(); accueil(); };
