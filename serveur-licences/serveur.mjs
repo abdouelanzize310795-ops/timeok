@@ -1,7 +1,7 @@
 // Serveur de licences TimeOK. Node 22 ou plus, aucune dépendance.
 //   node serveur.mjs motdepasse     -> choisir ou changer le mot de passe du back-office
 //   node serveur.mjs sauvegarde F   -> copier la base dans le fichier F
-//   node serveur.mjs whatsapp       -> régler l'alerte WhatsApp (lancé par timeok-whatsapp)
+//   node serveur.mjs whatsapp       -> régler l'alerte WhatsApp (lancé par ./timeok.sh whatsapp)
 //   node serveur.mjs                -> démarrer (PORT=8080, DONNEES=./donnees)
 import http from 'node:http';
 import fs from 'node:fs';

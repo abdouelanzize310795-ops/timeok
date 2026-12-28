@@ -9,7 +9,7 @@ Pointage des employés par empreinte digitale, calcul des salaires et ordre de v
 | Dossier | Rôle |
 | --- | --- |
 | `application/` | Application Android installée chez le client |
-| `serveur-licences/` | Serveur et back-office du propriétaire, à installer sur un VPS |
+| `serveur-licences/` | Serveur et back-office du propriétaire, à installer sur un VPS avec Docker |
 | `prototype/` | Prototypes à ouvrir dans un navigateur, avec des données fictives |
 | `documents/` | Logo TimeOK et captures du manuel |
 | `tests/` | Tests de l'application et du serveur |
@@ -18,7 +18,7 @@ Pointage des employés par empreinte digitale, calcul des salaires et ordre de v
 ## État
 
 - Interface, calculs, rapports et licences : terminés dans le prototype.
-- Serveur de licences : terminé et testé localement, pas encore installé sur un vrai VPS.
+- Serveur de licences : terminé, testé localement avec Docker, pas encore installé sur un vrai VPS.
 - Application Android : à terminer. `MainActivity.java` doit encore recevoir l'activation en ligne (`appareil`, `appeler`, `verifier`), le choix du logo (`pickImage`) et l'enregistrement des PDF.
 - Lecteur d'empreinte : simulé. Le ZKTeco ZK9500 reste à tester avec la tablette.
 

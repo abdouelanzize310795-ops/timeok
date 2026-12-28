@@ -2,11 +2,13 @@
 
 Il crée les clés, les vérifie, active les tablettes et refuse une clé déjà utilisée sur un autre appareil.
 
+Tout tourne dans Docker : le serveur, Caddy (HTTPS automatique) et la sauvegarde quotidienne.
+
 ## Avant de commencer
 
-- Un VPS avec **Ubuntu 24.04** (ou Debian 12 et plus). Le plus petit suffit : 1 Go de mémoire.
+- Un VPS Linux avec au moins 1 Go de mémoire, par exemple sous **Ubuntu 24.04**.
 - Un nom de domaine, par exemple `licences.votre-domaine.com`, avec un enregistrement DNS de type **A** vers l'adresse IP du VPS.
-- Les ports **80** et **443** ouverts chez l'hébergeur.
+- Les ports **80** et **443** ouverts chez l'hébergeur, et libres : aucun autre site ne doit les utiliser sur ce VPS.
 
 ## Installer
 
@@ -16,30 +18,39 @@ Il crée les clés, les vérifie, active les tablettes et refuse une clé déjà
 scp TimeOK-serveur-licences.zip root@ADRESSE_IP:
 ```
 
-2. Connectez-vous au VPS :
+2. Connectez-vous avec `ssh root@ADRESSE_IP`, puis installez Docker s'il n'y est pas :
 
 ```
-ssh root@ADRESSE_IP
+curl -fsSL https://get.docker.com | sh
 ```
 
-3. Installez, avec votre domaine :
+3. Installez le serveur, avec votre domaine :
 
 ```
-apt-get update && apt-get install -y unzip
-unzip -o TimeOK-serveur-licences.zip
-bash licences/installer.sh licences.votre-domaine.com
+apt-get install -y unzip
+unzip -o TimeOK-serveur-licences.zip -d /opt
+cd /opt/serveur-licences
+bash timeok.sh installer licences.votre-domaine.com
 ```
 
-Choisissez un mot de passe de 12 caractères ou plus quand il est demandé. À la fin, ouvrez l'adresse affichée dans votre navigateur.
+Choisissez un mot de passe de 12 caractères ou plus. À la fin, ouvrez l'adresse affichée dans votre navigateur.
 
 ## Ensuite
 
+Depuis `/opt/serveur-licences` :
+
 | Besoin | Commande |
 | --- | --- |
-| Changer le mot de passe | `sudo timeok-motdepasse` |
-| Voir si le serveur tourne | `systemctl status timeok` |
-| Voir les erreurs | `journalctl -u timeok -n 50` |
-| Mettre à jour | relancer `installer.sh` avec le même domaine ; les licences sont conservées |
+| Changer le mot de passe | `sudo ./timeok.sh motdepasse` |
+| Régler l'alerte WhatsApp | `sudo ./timeok.sh whatsapp` |
+| Afficher la clé publique | `sudo ./timeok.sh cle-publique` |
+| Voir si tout tourne | `sudo ./timeok.sh etat` |
+| Voir les messages et erreurs | `sudo ./timeok.sh journal` |
+| Sauvegarder maintenant | `sudo ./timeok.sh sauvegarder` |
+| Remettre une sauvegarde | `sudo ./timeok.sh restaurer sauvegardes/timeok-DATE` |
+| Mettre à jour | remplacer les fichiers, puis `sudo ./timeok.sh mettre-a-jour` |
+
+Les services redémarrent tout seuls après une panne ou un redémarrage du VPS.
 
 ## Alerte WhatsApp à chaque demande de clé
 
@@ -59,25 +70,16 @@ Nouvelle demande de clé TimeOK : {{1}}, {{2}} employés, formule {{3}}. Ouvrez 
 6. Sur le VPS :
 
 ```
-sudo timeok-whatsapp
+cd /opt/serveur-licences && sudo ./timeok.sh whatsapp
 ```
 
-Un message de test part aussitôt. Le back-office montre ensuite si l'alerte est active et sa dernière erreur. Le jeton reste dans `/var/lib/timeok/whatsapp.json`, lisible par le serveur seul ; il n'est pas dans les sauvegardes. Ne le partagez jamais.
+Un message de test part aussitôt. Le back-office montre ensuite si l'alerte est active et sa dernière erreur. Le jeton reste dans le volume Docker, fichier `whatsapp.json`, lisible par le serveur seul ; il n'est pas dans les sauvegardes. Ne le partagez jamais.
 
 ## À protéger
 
-- `/var/lib/timeok/cle-privee.pem` signe les licences. **Ne l'envoyez à personne** : avec elle, on peut fabriquer de fausses licences.
-- Une sauvegarde est faite chaque jour dans `/var/backups/timeok`. **Copiez-la régulièrement hors du VPS.** Sans la clé privée, il faudrait publier une nouvelle application.
-
-## Restaurer une sauvegarde
-
-```
-systemctl stop timeok
-rm -f /var/lib/timeok/licences.db-wal /var/lib/timeok/licences.db-shm
-tar -xzf timeok-DATE.tar.gz -C /var/lib/timeok
-chown -R timeok:timeok /var/lib/timeok && chmod 700 /var/lib/timeok
-systemctl start timeok
-```
+- **La clé privée** signe les licences. Avec elle, on peut fabriquer de fausses licences : ne la donnez à personne.
+- **Le dossier `sauvegardes`** contient une copie par jour (14 gardées), avec la clé privée. Copiez-le régulièrement hors du VPS, dans un endroit sûr. Sans la clé privée, il faudrait publier une nouvelle application.
+- **Ne lancez jamais `docker compose down -v`** : l'option `-v` efface toutes les licences. Pour arrêter, utilisez `sudo ./timeok.sh arreter`.
 
 ## Pour l'application
 

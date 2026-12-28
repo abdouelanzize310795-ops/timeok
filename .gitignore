@@ -13,3 +13,4 @@ out/
 *.apk
 *.zip
 __pycache__/
+sauvegardes/
