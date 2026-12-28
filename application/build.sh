@@ -1,8 +1,10 @@
 #!/bin/bash
 # Compile l'APK sous Ubuntu : apt install aapt apksigner zipalign dalvik-exchange libandroid-23-java openjdk-21-jdk
 #   ./build.sh essai                               -> out/TimeOK-Essai.apk : exemples, doigt simulé, aucun Internet
+#   ./build.sh test DOMAINE                        -> out/TimeOK-Test.apk : vrai serveur, mais signature non contrôlée ; jamais pour un client
 #   ./build.sh client DOMAINE cle-publique.pem     -> out/TimeOK.apk : relié à votre serveur de licences
 set -euo pipefail; cd "$(dirname "$(readlink -f "$0")")"
+domaine() { [[ "$1" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || fin "Donnez le domaine du serveur de licences."; }
 fin() { echo "ERREUR : $*" >&2; exit 1; }
 : "${MDP_CLE:?Donnez le mot de passe de la clé de signature : MDP_CLE=... ./build.sh essai}"; export MDP_CLE
 J=/usr/lib/android-sdk/platforms/android-23/android.jar; MODE="${1:-}"
@@ -11,12 +13,15 @@ case "$MODE" in
   essai)
     NOM=TimeOK-Essai; CLE=essai.keystore; ASSETS=../prototype/application; SERVEUR=; PUB=; ESSAI=true; REN=(--rename-manifest-package km.pointage.rh.essai)
     sed -i 's/android:label="TimeOK"/android:label="TimeOK Essai"/; /permission.INTERNET/d' out/AndroidManifest.xml ;;
+  test)
+    NOM=TimeOK-Test; CLE=essai.keystore; ASSETS=assets; PUB=; ESSAI=true; REN=(--rename-manifest-package km.pointage.rh.test); domaine "${2:-}"; SERVEUR="https://$2"
+    sed -i 's/android:label="TimeOK"/android:label="TimeOK Test"/' out/AndroidManifest.xml ;;
   client)
     NOM=TimeOK; CLE=timeok.keystore; ASSETS=assets; ESSAI=false; REN=()
-    [[ "${2:-}" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]] || fin "Donnez le domaine du serveur de licences."
+    domaine "${2:-}"
     openssl rsa -pubin -in "${3:-}" -noout 2>/dev/null || fin "Donnez le fichier de la clé PUBLIQUE."
     SERVEUR="https://$2"; PUB=$(openssl rsa -pubin -in "$3" -outform DER 2>/dev/null | base64 -w0) ;;
-  *) sed -n '3,4p' "$0"; exit 1 ;;
+  *) sed -n '3,5p' "$0"; exit 1 ;;
 esac
 cat > out/gen/Config.java <<X
 package km.pointage.rh;
