@@ -5,6 +5,7 @@
 .env
 donnees/
 whatsapp.json
+courriel.json
 *.db
 *.db-wal
 *.db-shm
@@ -13,3 +14,4 @@ out/
 *.apk
 *.zip
 __pycache__/
+sauvegardes/

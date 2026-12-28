@@ -7,7 +7,7 @@ async function rq(m, u, d) {
   if (r.status === 401 && u !== '/api/admin/connexion') { login(); throw new Error('Session terminée.'); }
   if (!r.ok) throw new Error(j.erreur || 'Erreur du serveur.'); return j;
 }
-const api = {alerte: () => rq('GET', '/api/admin/alerte'), testerAlerte: () => rq('POST', '/api/admin/alerte/test', {}), demandes: () => rq('GET', '/api/admin/demandes'), refuser: id => rq('POST', '/api/admin/demandes/' + id + '/refuser'), liste: () => rq('GET', '/api/admin/licences'), creer: d => rq('POST', '/api/admin/licences', d), action: (id, a) => rq('POST', '/api/admin/licences/' + id + '/' + a)};
+const api = {alerte: () => rq('GET', '/api/admin/alerte'), testerAlerte: canal => rq('POST', '/api/admin/alerte/test', {canal}), demandes: () => rq('GET', '/api/admin/demandes'), refuser: id => rq('POST', '/api/admin/demandes/' + id + '/refuser'), liste: () => rq('GET', '/api/admin/licences'), creer: d => rq('POST', '/api/admin/licences', d), action: (id, a) => rq('POST', '/api/admin/licences/' + id + '/' + a)};
 const ouvrir = () => Backoffice(R, api, {signe: SIGNE, quitter: ['Se déconnecter', () => rq('POST', '/api/admin/deconnexion').then(login)]});
 function login() {
   R.onclick = R.oninput = R.onchange = R.onkeydown = null;

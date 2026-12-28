@@ -12,7 +12,7 @@ let Q = null; try { Q = JSON.parse(localStorage.getItem(K + '-demandes')); } cat
 if (!Array.isArray(Q)) Q = [{id: hexa(8), entreprise: 'Boutique Exemple', contact: 'Client Exemple', tel: '+269 000 00 00', email: '', ville: 'Moroni', employes: 12, formule: 'essentiel', cree: Date.now() - 2 * 3600000}, {id: hexa(8), entreprise: 'École Exemple', contact: 'Directrice Exemple', tel: '+269 000 00 01', email: 'contact@ecole.example', ville: 'Mutsamudu', employes: 34, formule: 'pro', cree: Date.now() - 20 * 3600000}];
 const oter = id => { Q = Q.filter(d => d.id !== id); try { localStorage.setItem(K + '-demandes', JSON.stringify(Q)); } catch (e) {} };
 const api = {
-  alerte: async () => ({active: true, vers: '…0000', dernier: null}), testerAlerte: async () => { throw new Error('Prototype : aucun message n’est envoyé. Avec votre serveur, vous recevrez ce test sur WhatsApp.'); },
+  alerte: async () => ({email: {active: true, vers: 'v…@exemple.com', dernier: null}, whatsapp: {active: true, vers: '…0000', dernier: null}}), testerAlerte: async () => { throw new Error('Prototype : aucun message n’est envoyé. Avec votre serveur, vous recevrez ce test.'); },
   demandes: async () => copie(Q), refuser: async id => oter(id),
   liste: async () => copie(L.slice().sort((a, b) => b.cree - a.cree)),
   creer: async d => { const l = Object.assign({id: hexa(8), cle: CleDemo.creer(d.formule, d.mois), cree: Date.now(), debut: null, fin: null, appareil: null, suspendue: 0, journal: []}, d); L.push(l); if (d.demande) oter(d.demande); note(l, d.demande ? 'Licence créée après une demande du client' : 'Licence créée'); return {id: l.id}; },
