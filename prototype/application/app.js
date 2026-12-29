@@ -395,6 +395,7 @@ function savePt() {
 /* ---------- Fichiers ---------- */
 function saveFile(name, mime, text, then) {
   waiting.saved = r => { if (r === 'OK') { if (then) then(); toast('Fichier enregistré.'); render(); } else if (r === 'ERR') toast('Le fichier n’a pas pu être enregistré.'); };
+  if (N && text instanceof Blob) { const l = new FileReader(); l.onload = () => N.saveBase64(name, mime, String(l.result).split(',')[1]); l.onerror = () => window.onNative('saved', 'ERR'); return l.readAsDataURL(text); }
   if (N) return N.saveFile(name, mime, text);
   if (window.claude && window.claude.use) return window.claude.use('downloads').then(d => { if (!d) throw 0; return d.save({filename: name, data: new Blob([text], {type: mime})}); }).then(() => window.onNative('saved', 'OK'), e => { window.onNative('saved', null); if (!e || e.code !== 'declined') toast('Impossible d’enregistrer ici. Ouvrez le prototype dans un navigateur.'); });
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: mime})); a.download = name; a.click(); window.onNative('saved', 'OK');

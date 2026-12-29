@@ -19,7 +19,7 @@ Pointage des employés par empreinte digitale, calcul des salaires et ordre de v
 
 - Interface, calculs, rapports et licences : terminés dans le prototype.
 - Serveur de licences : terminé, testé localement avec Docker, pas encore installé sur un vrai VPS.
-- Application Android : à terminer. `MainActivity.java` doit encore recevoir l'activation en ligne (`appareil`, `appeler`, `verifier`), le choix du logo (`pickImage`) et l'enregistrement des PDF.
+- Application Android : la coque est complète (activation, logo, PDF, sauvegarde), mais pas encore essayée sur une vraie tablette. Il manque le lecteur d'empreinte ZK9500 : le pointage est encore simulé. `application/build.sh essai` fait l'APK d'essai ; `application/build.sh client DOMAINE cle-publique.pem` fait celui des clients.
 - Lecteur d'empreinte : simulé. Le ZKTeco ZK9500 reste à tester avec la tablette.
 
 ## Essayer
@@ -37,6 +37,8 @@ node tests/serveur-activation.mjs
 node tests/serveur-demandes.mjs
 node tests/serveur-whatsapp.mjs
 node tests/serveur-email.mjs
+tests/android-licence.sh
+python3 tests/android-pont.py DOSSIER_APK_EXTRAIT
 pip install playwright && python3 tests/application.py
 ```
 

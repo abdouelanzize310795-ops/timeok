@@ -8,8 +8,10 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Base64;
 import android.view.View;
 import android.view.WindowManager;
@@ -21,7 +23,12 @@ import android.webkit.WebViewClient;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
@@ -30,21 +37,21 @@ import javax.crypto.spec.PBEKeySpec;
 
 /** Coque Android : affiche l'interface (assets/index.html) et stocke les données dans SQLite. */
 public class MainActivity extends Activity {
-    private static final int REQ_SAVE = 1, REQ_OPEN = 2, REQ_PHOTO = 3;
+    private static final int REQ_SAVE = 1, REQ_OPEN = 2, REQ_PHOTO = 3, REQ_IMAGE = 4;
 
     private WebView web;
     private Db db;
-    private volatile String pendingText;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if (state != null) pendingText = state.getString("pendingText");
         db = new Db(this);
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setBlockNetworkLoads(true); // la page ne va jamais sur Internet ; seul appeler() le fait
         s.setAllowContentAccess(false);
         s.setTextZoom(100);
         web.setWebViewClient(new WebViewClient() {
@@ -74,6 +81,7 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
+                if (isDestroyed()) return;
                 String v = value == null ? "null" : JSONObject.quote(value);
                 web.evaluateJavascript("window.onNative(" + JSONObject.quote(event) + "," + v + ")", null);
             }
@@ -96,33 +104,30 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
-        String event = req == REQ_SAVE ? "saved" : req == REQ_OPEN ? "opened" : "photo";
+        String event = req == REQ_SAVE ? "saved" : req == REQ_OPEN ? "opened" : req == REQ_IMAGE ? "image" : "photo";
         if (result != RESULT_OK || data == null) {
             reply(event, null);
             return;
         }
         try {
             if (req == REQ_SAVE) {
-                OutputStream out = getContentResolver().openOutputStream(data.getData(), "w");
+                InputStream in = new FileInputStream(pending());
                 try {
-                    out.write(pendingText.getBytes("UTF-8"));
-                } finally {
-                    out.close();
-                }
-                pendingText = null;
-                reply(event, "OK");
-            } else if (req == REQ_OPEN) {
-                Uri uri = data.getData();
-                InputStream in = getContentResolver().openInputStream(uri);
-                ByteArrayOutputStream buf = new ByteArrayOutputStream();
-                try {
-                    byte[] b = new byte[16384];
-                    int n;
-                    while ((n = in.read(b)) > 0) buf.write(b, 0, n);
+                    OutputStream out = getContentResolver().openOutputStream(data.getData(), "w");
+                    try {
+                        copy(in, out);
+                    } finally {
+                        out.close();
+                    }
                 } finally {
                     in.close();
                 }
-                reply(event, buf.toString("UTF-8"));
+                pending().delete();
+                reply(event, "OK");
+            } else if (req == REQ_OPEN) {
+                reply(event, new String(read(data.getData()), "UTF-8"));
+            } else if (req == REQ_IMAGE) {
+                reply(event, image(read(data.getData())));
             } else {
                 Bitmap bmp = data.getExtras() == null ? null : (Bitmap) data.getExtras().get("data");
                 if (bmp == null) {
@@ -136,6 +141,44 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             reply(event, "ERR");
         }
+    }
+
+    /** Fichier en attente pendant que l'utilisateur choisit où l'enregistrer. */
+    private File pending() {
+        return new File(getCacheDir(), "export");
+    }
+
+    private static void copy(InputStream in, OutputStream out) throws IOException {
+        byte[] b = new byte[16384];
+        int n;
+        while ((n = in.read(b)) > 0) out.write(b, 0, n);
+    }
+
+    private byte[] read(Uri uri) throws IOException {
+        InputStream in = getContentResolver().openInputStream(uri);
+        try {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            copy(in, buf);
+            return buf.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
+    /** Réduit le logo choisi avant de le donner à l'interface. */
+    private static String image(byte[] src) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(src, 0, src.length, o);
+        if (o.outWidth <= 0) return "ERR";
+        o.inSampleSize = 1;
+        while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 1600) o.inSampleSize *= 2;
+        o.inJustDecodeBounds = false;
+        Bitmap b = BitmapFactory.decodeByteArray(src, 0, src.length, o);
+        if (b == null) return "ERR";
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.PNG, 100, buf);
+        return "data:image/png;base64," + Base64.encodeToString(buf.toByteArray(), Base64.NO_WRAP);
     }
 
     /** Méthodes appelées par l'interface. */
@@ -179,6 +222,26 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Plusieurs écritures d'un coup : tout ou rien. */
+        @JavascriptInterface
+        public boolean putAll(String docs) {
+            SQLiteDatabase d = db.getWritableDatabase();
+            d.beginTransaction();
+            try {
+                JSONArray a = new JSONArray(docs);
+                for (int i = 0; i < a.length(); i++) {
+                    JSONArray r = a.getJSONArray(i);
+                    put(d, r.getString(0), r.getString(1), r.getString(2));
+                }
+                d.setTransactionSuccessful();
+                return true;
+            } catch (Exception e) {
+                return false;
+            } finally {
+                d.endTransaction();
+            }
+        }
+
         @JavascriptInterface
         public boolean del(String coll, String id) {
             try {
@@ -219,7 +282,29 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void saveFile(String name, String mime, String text) {
-            pendingText = text;
+            try {
+                save(name, mime, text.getBytes("UTF-8"));
+            } catch (Exception e) {
+                reply("saved", "ERR");
+            }
+        }
+
+        @JavascriptInterface
+        public void saveBase64(String name, String mime, String data) {
+            try {
+                save(name, mime, Base64.decode(data, Base64.DEFAULT));
+            } catch (Exception e) {
+                reply("saved", "ERR");
+            }
+        }
+
+        private void save(String name, String mime, byte[] data) throws IOException {
+            OutputStream out = new FileOutputStream(pending());
+            try {
+                copy(new ByteArrayInputStream(data), out);
+            } finally {
+                out.close();
+            }
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType(mime);
@@ -233,6 +318,42 @@ public class MainActivity extends Activity {
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("*/*");
             launch(i, REQ_OPEN, "opened");
+        }
+
+        @JavascriptInterface
+        public void pickImage() {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("image/*");
+            launch(i, REQ_IMAGE, "image");
+        }
+
+        /** Identifiant de la tablette pour la licence. Il change si la tablette est réinitialisée. */
+        @JavascriptInterface
+        public String appareil() throws Exception {
+            return Licence.appareil(Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID));
+        }
+
+        @JavascriptInterface
+        public boolean verifier(String donnees, String signature) {
+            return Config.ESSAI || Licence.verifier(Config.CLE_PUBLIQUE, donnees, Base64.decode(signature, Base64.DEFAULT));
+        }
+
+        /** Appelle le serveur de licences sans bloquer l'écran. Réponse vide : pas de connexion. */
+        @JavascriptInterface
+        public void appeler(final String chemin, final String json) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    String r;
+                    try {
+                        r = Licence.appeler(Config.SERVEUR, chemin, json);
+                    } catch (Exception e) {
+                        r = "";
+                    }
+                    reply("licence", r);
+                }
+            }).start();
         }
 
         @JavascriptInterface
